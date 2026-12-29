@@ -6,14 +6,18 @@ import { join, extname, normalize } from "node:path";
 import { handle } from "../worker/api.mjs";
 
 const root = new URL("..", import.meta.url).pathname;
-const env = { ALLOWED_ORIGINS: "http://localhost:8787,https://tushararorata.github.io" };
-if (existsSync(join(root, ".env"))) {
-  for (const line of readFileSync(join(root, ".env"), "utf8").split("\n")) {
-    const m = line.match(/^\s*([A-Z_]+)\s*=\s*(.*)\s*$/);
-    if (m && m[2]) env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+// Re-read .env and .maker-code on every API call, so keys added later work without a restart.
+function loadEnv() {
+  const env = { ALLOWED_ORIGINS: "http://localhost:8787,https://tushararorata.github.io" };
+  if (existsSync(join(root, ".env"))) {
+    for (const line of readFileSync(join(root, ".env"), "utf8").split("\n")) {
+      const m = line.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/);
+      if (m && m[2]) env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+    }
   }
+  if (existsSync(join(root, ".maker-code"))) env.MAKER_CODE = readFileSync(join(root, ".maker-code"), "utf8").trim();
+  return env;
 }
-if (existsSync(join(root, ".maker-code"))) env.MAKER_CODE = readFileSync(join(root, ".maker-code"), "utf8").trim();
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json" };
 
 http.createServer(async (req, res) => {
@@ -22,7 +26,7 @@ http.createServer(async (req, res) => {
     const chunks = [];
     for await (const c of req) chunks.push(c);
     const body = chunks.length ? Buffer.concat(chunks) : undefined;
-    const r = await handle(new Request(url, { method: req.method, headers: req.headers, body: ["GET", "HEAD"].includes(req.method) ? undefined : body }), env);
+    const r = await handle(new Request(url, { method: req.method, headers: req.headers, body: ["GET", "HEAD"].includes(req.method) ? undefined : body }), loadEnv());
     res.writeHead(r.status, Object.fromEntries(r.headers));
     res.end(Buffer.from(await r.arrayBuffer()));
     return;
