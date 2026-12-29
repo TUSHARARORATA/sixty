@@ -15,6 +15,7 @@ function loadEnv() {
       if (m && m[2]) env[m[1]] = m[2].replace(/^["']|["']$/g, "");
     }
   }
+  if (existsSync(join(root, "gcp-key.json"))) env.GCP_SA_JSON = readFileSync(join(root, "gcp-key.json"), "utf8");
   if (existsSync(join(root, ".maker-code"))) env.MAKER_CODE = readFileSync(join(root, ".maker-code"), "utf8").trim();
   return env;
 }

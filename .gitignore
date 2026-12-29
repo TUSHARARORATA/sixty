@@ -6,3 +6,5 @@ node_modules/
 notes/private/
 .maker-code
 .claude/
+gcp-key.json
+*-key.json

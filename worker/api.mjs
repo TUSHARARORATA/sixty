@@ -71,10 +71,69 @@ async function stripe(env, method, path, body) {
   return data;
 }
 
+// ---------- Claude: Vertex AI on Google Cloud (service account) or the Claude API (key) ----------
+const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const b64urlStr = (str) => b64url(new TextEncoder().encode(str));
+let gcpToken = null; // { token, exp, email }
+
+function serviceAccount(env) {
+  try { return JSON.parse(env.GCP_SA_JSON); } catch { throw new HttpError(500, "Google service account key is not valid JSON."); }
+}
+
+async function googleAccessToken(env) {
+  const sa = serviceAccount(env);
+  const now = Math.floor(Date.now() / 1000);
+  if (gcpToken && gcpToken.email === sa.client_email && gcpToken.exp - 120 > now) return gcpToken.token;
+  const header = b64urlStr(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claim = b64urlStr(JSON.stringify({
+    iss: sa.client_email, scope: "https://www.googleapis.com/auth/cloud-platform",
+    aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
+  }));
+  const pem = String(sa.private_key || "").replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(`${header}.${claim}`));
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${header}.${claim}.${b64url(sig)}` }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new HttpError(502, `Google sign-in failed: ${data.error_description || data.error || res.status}`);
+  gcpToken = { token: data.access_token, exp: now + (data.expires_in || 3600), email: sa.client_email };
+  return gcpToken.token;
+}
+
+async function callClaudeOnce(env, body) {
+  const model = env.CLAUDE_MODEL || MODEL;
+  if (env.GCP_SA_JSON) {
+    const sa = serviceAccount(env);
+    const project = env.GCP_PROJECT || sa.project_id;
+    const region = env.VERTEX_REGION || "global";
+    const host = region === "global" ? "aiplatform.googleapis.com" : `${region}-aiplatform.googleapis.com`;
+    const { model: _m, fallbacks: _f, ...rest } = body; // Vertex: model goes in the URL; no server-side fallbacks there
+    return fetch(`https://${host}/v1/projects/${project}/locations/${region}/publishers/anthropic/models/${model}:rawPredict`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${await googleAccessToken(env)}` },
+      body: JSON.stringify({ anthropic_version: "vertex-2023-10-16", ...rest }),
+    });
+  }
+  if (!env.ANTHROPIC_API_KEY) throw new HttpError(500, "No Claude access set up (Google service account or Claude API key).");
+  return fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-api-key": env.ANTHROPIC_API_KEY,
+      "anthropic-version": "2026-10-21",
+      "anthropic-beta": "server-side-fallback-2026-07-01",
+    },
+    body: JSON.stringify({ ...body, model }),
+  });
+}
+
 async function claude(env, system, user, schema, maxTokens = 4000) {
-  if (!env.ANTHROPIC_API_KEY) throw new HttpError(500, "Claude API key missing.");
   const body = {
-    model: MODEL,
+    model: env.CLAUDE_MODEL || MODEL,
     max_tokens: maxTokens,
     output_config: { effort: "low", format: { type: "json_schema", schema } },
     fallbacks: "default",
@@ -82,18 +141,12 @@ async function claude(env, system, user, schema, maxTokens = 4000) {
     messages: [{ role: "user", content: user }],
   };
   for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": env.ANTHROPIC_API_KEY,
-        "anthropic-version": "2026-10-21",
-        "anthropic-beta": "server-side-fallback-2026-07-01",
-      },
-      body: JSON.stringify(body),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new HttpError(502, `Claude: ${data?.error?.message || res.status}`);
+    const res = await callClaudeOnce(env, body);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = data?.error?.message || (Array.isArray(data) ? data[0]?.error?.message : "") || res.status;
+      throw new HttpError(502, `Claude: ${msg}`);
+    }
     if (data.stop_reason === "schema_enforcement_failed") continue; // documented: resend can succeed
     if (data.stop_reason === "refusal") throw new HttpError(422, "Claude declined this request. Try describing the business differently.");
     if (data.stop_reason === "max_tokens") throw new HttpError(502, "Claude's answer was cut off. Try a shorter description.");
@@ -372,7 +425,7 @@ export async function handle(req, env) {
   const p = url.pathname;
   try {
     let res;
-    if (p === "/api/health") res = json({ ok: true, model: MODEL, claude_key: !!env.ANTHROPIC_API_KEY, stripe_test_key: (env.STRIPE_SECRET_KEY || "").startsWith("sk_test_"), maker_code: !!env.MAKER_CODE });
+    if (p === "/api/health") res = json({ ok: true, claude_key: !!env.ANTHROPIC_API_KEY, vertex: !!env.GCP_SA_JSON, claude_model: env.CLAUDE_MODEL || MODEL, stripe_test_key: (env.STRIPE_SECRET_KEY || "").startsWith("sk_test_"), maker_code: !!env.MAKER_CODE });
     else if (p === "/api/generate" && req.method === "POST") res = await generate(req, env);
     else if (p === "/api/launch" && req.method === "POST") res = await launch(req, env);
     else if (p === "/api/checkout" && req.method === "POST") res = await checkout(req, env);
