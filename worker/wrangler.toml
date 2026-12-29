@@ -1,0 +1,9 @@
+# Sixty API on Cloudflare Workers (free plan). Secrets are NOT in this file:
+# ANTHROPIC_API_KEY, STRIPE_SECRET_KEY and MAKER_CODE are set with "wrangler secret put"
+# by scripts/push_secrets.sh, which reads them from the local .env without printing them.
+name = "sixty-api"
+main = "index.mjs"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGINS = "https://tushararorata.github.io,http://localhost:8787"

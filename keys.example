@@ -1,0 +1,5 @@
+# Copy this file to .env and fill in YOUR OWN personal keys (never commit .env).
+# Claude API key from your personal Claude Console account (console.anthropic.com > API keys)
+ANTHROPIC_API_KEY=
+# Stripe TEST secret key (Stripe dashboard, Test mode ON > Developers > API keys). Must start with sk_test_
+STRIPE_SECRET_KEY=

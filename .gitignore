@@ -1,0 +1,8 @@
+.env
+.env.*
+node_modules/
+.wrangler/
+.DS_Store
+notes/private/
+.maker-code
+.claude/

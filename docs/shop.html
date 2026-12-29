@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shop · Sixty</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛍️</text></svg>">
+<link rel="stylesheet" href="app.css">
+<style>
+  .wrap { max-width: 760px; }
+  .buy { width: 100%; margin-top: auto; }
+</style>
+</head>
+<body>
+<div class="wrap stack">
+  <div class="row" style="padding-top:8px">
+    <span class="pill test">Test mode · no real money</span>
+    <span class="spacer"></span>
+    <a class="tiny muted" href="./">Made with Sixty</a>
+  </div>
+  <div id="paid" class="paid hidden">✅ Payment received. Thank you! The shop owner sees it live.</div>
+  <div class="shophead" id="head"><div class="thinking" style="color:#fff"><span class="spinner"></span> Loading shop…</div></div>
+  <div class="offers" id="offers"></div>
+  <div id="err" class="err hidden"></div>
+  <p class="tiny muted">Pay with the Stripe test card <b>4242 4242 4242 4242</b>, any future expiry date, any 3-digit CVC, any name and address.</p>
+</div>
+<script src="config.js"></script>
+<script>
+const { call, money, esc } = window.sixty;
+const params = new URLSearchParams(location.search);
+const id = params.get("s") || "";
+if (params.get("paid")) document.getElementById("paid").classList.remove("hidden");
+const err = (m) => { const e = document.getElementById("err"); e.textContent = m; e.classList.remove("hidden"); };
+
+(async () => {
+  try {
+    const { shop } = await call("/api/shop/" + encodeURIComponent(id));
+    document.title = `${shop.name} · Sixty`;
+    const head = document.getElementById("head");
+    head.style.setProperty("--accent", shop.accent);
+    head.innerHTML = `<div class="emoji">${esc(shop.emoji)}</div><h2>${esc(shop.name)}</h2><p>${esc(shop.tagline)}</p>`;
+    document.getElementById("offers").innerHTML = shop.offers.map((o) => `
+      <div class="offer">
+        ${o.ai_added ? '<span class="badge">New</span>' : ""}
+        <h3>${esc(o.name)}</h3>
+        <div class="muted">${esc(o.pitch)}</div>
+        <div class="price">${money(o.price, shop.currency)} <small>${o.billing === "monthly" ? "/ month" : ""}</small></div>
+        <button class="btn buy" style="background:${esc(shop.accent)}" data-i="${o.index}">${o.billing === "monthly" ? "Subscribe" : "Buy now"}</button>
+      </div>`).join("");
+    document.getElementById("offers").addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-i]"); if (!b) return;
+      b.disabled = true; b.textContent = "Opening secure checkout…";
+      try {
+        const { url } = await call("/api/checkout", { id, index: Number(b.dataset.i), return_base: location.href });
+        location.href = url;
+      } catch (x) { err(x.message); b.disabled = false; b.textContent = "Try again"; }
+    });
+  } catch (e) {
+    document.getElementById("head").innerHTML = "<h2>Shop not found</h2>";
+    err(e.message);
+  }
+})();
+</script>
+</body>
+</html>

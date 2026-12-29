@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sixty: describe a business, get paid in 60 seconds</title>
+<meta name="description" content="Describe a business in one line. Claude designs the offers and prices, Stripe takes the first payment, and an AI coach reads the real sales.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⏱️</text></svg>">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <a class="logo" href="./"><b>Sixty<span>.</span></b><small>idea → paid, in a minute</small></a>
+    <div class="row">
+      <span id="clockPill" class="pill hidden"><span class="dot pulse"></span><span class="clock" id="clock">0:00</span></span>
+      <span class="pill test" title="Stripe test mode: no real money moves">Stripe test mode</span>
+    </div>
+  </div>
+
+  <!-- Step 1: describe -->
+  <section id="step1">
+    <div class="hero">
+      <h1>Describe a business. Get paid in sixty seconds.</h1>
+      <p>Claude designs your offers and prices. Stripe takes the first payment. Then Claude reads your real sales and tells you what to sell next.</p>
+    </div>
+    <div class="card stack" style="margin-top:18px">
+      <label class="big" for="desc">What do you sell, and where?</label>
+      <textarea id="desc" maxlength="400" placeholder="e.g. Home bakery in Indiranagar selling eggless custom cakes"></textarea>
+      <div class="chips" id="examples">
+        <button class="chip">Home bakery in Indiranagar selling eggless custom cakes</button>
+        <button class="chip">Weekend Kannada classes for kids in Bengaluru, online</button>
+        <button class="chip">Freelance UI designer for D2C brands</button>
+        <button class="chip">Filter coffee cart outside a tech park in Whitefield</button>
+      </div>
+      <div id="codeRow" class="hidden">
+        <label class="big" for="code">Maker code</label>
+        <input id="code" type="password" autocomplete="off" placeholder="Enter the maker code once on this device">
+      </div>
+      <div class="row">
+        <button class="btn brand" id="designBtn">Design my shop ✨</button>
+        <span id="designWait" class="thinking hidden"><span class="spinner"></span><span>Claude is designing offers and prices…</span></span>
+      </div>
+      <div id="err1" class="err hidden"></div>
+    </div>
+    <div id="recent" class="hidden" style="margin-top:18px">
+      <p class="muted tiny">Your shops on this device</p>
+      <div class="chips" id="recentList"></div>
+    </div>
+  </section>
+
+  <!-- Step 2: review -->
+  <section id="step2" class="hidden" style="margin-top:22px">
+    <div class="grid two">
+      <div class="stack">
+        <div class="shophead" id="pvHead"></div>
+        <div class="offers" id="pvOffers"></div>
+      </div>
+      <div class="card stack">
+        <h3 style="margin:0">Claude's plan</h3>
+        <p class="muted" id="pvAudience" style="margin:0"></p>
+        <div><b>First 10 buyers:</b> <span id="pvTip"></span></div>
+        <p class="tiny muted" style="margin:0">You stay in charge: change any price before launch. Launching creates real Stripe products and a checkout (test mode).</p>
+        <div class="row">
+          <button class="btn good" id="launchBtn">Launch on Stripe 🚀</button>
+          <button class="btn ghost" id="againBtn">Start over</button>
+        </div>
+        <span id="launchWait" class="thinking hidden"><span class="spinner"></span><span>Creating Stripe products and prices…</span></span>
+        <div id="err2" class="err hidden"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Step 3: live -->
+  <section id="step3" class="hidden" style="margin-top:22px">
+    <div class="grid two">
+      <div class="stack">
+        <div class="card stack">
+          <div class="row">
+            <h3 style="margin:0" id="liveName">Live</h3>
+            <span class="pill live"><span class="dot pulse"></span>Live on Stripe</span>
+            <span class="spacer"></span>
+            <span class="tiny muted" id="firstSale"></span>
+          </div>
+          <div class="stats">
+            <div class="stat"><b id="sRevenue">–</b><span>Revenue</span></div>
+            <div class="stat"><b id="sOrders">0</b><span>Orders</span></div>
+            <div class="stat"><b id="sMrr">–</b><span>Monthly recurring</span></div>
+          </div>
+          <div id="byOffer" class="stack"></div>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 6px">Payments, as they land</h3>
+          <ul class="feed" id="feed"><li class="muted">Waiting for the first buyer… scan the QR code to pay.</li></ul>
+        </div>
+        <div class="card stack advice" id="coachCard">
+          <div class="row">
+            <h3 style="margin:0">Growth coach</h3>
+            <span class="spacer"></span>
+            <button class="btn brand small" id="coachBtn">Ask Claude what to do next</button>
+          </div>
+          <span id="coachWait" class="thinking hidden"><span class="spinner"></span><span>Claude is reading your Stripe sales…</span></span>
+          <div id="coachOut" class="stack hidden"></div>
+          <div id="err3" class="err hidden"></div>
+        </div>
+      </div>
+      <div class="card stack" style="text-align:center">
+        <h3 style="margin:0">Scan to buy</h3>
+        <div class="qr" id="qr" style="margin:0 auto"></div>
+        <a id="shopLink" class="btn ghost small" target="_blank" rel="noopener">Open the shop</a>
+        <p class="tiny muted" style="margin:0">Test card: <b>4242 4242 4242 4242</b>, any future date, any CVC.<br>No real money moves.</p>
+        <button class="btn ghost small" id="newBtn">Make another shop</button>
+      </div>
+    </div>
+  </section>
+
+  <footer>Built with Claude (designs offers, coaches from real sales) and Stripe (Products, Prices, Checkout, subscriptions). Stripe is the only database.</footer>
+</div>
+<div id="toast" class="toast hidden"></div>
+
+<script src="config.js"></script>
+<script src="qr.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const { call, money, esc } = window.sixty;
+let draft = null, currency = "inr", shopId = null, pollTimer = null, clockTimer = null, seen = new Set(), lastCount = -1;
+
+function show(step) { ["step1", "step2", "step3"].forEach((s) => $(s).classList.toggle("hidden", s !== step)); window.scrollTo({ top: 0, behavior: "smooth" }); }
+function err(box, e) {
+  if (e && e.status === 401) { $("codeRow").classList.remove("hidden"); localStorage.removeItem("sixty_maker_code"); }
+  $(box).textContent = e ? (e.message || String(e)) : ""; $(box).classList.toggle("hidden", !e);
+}
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add("hidden"), 3500); }
+function busy(btn, wait, on) { $(btn).disabled = on; $(wait).classList.toggle("hidden", !on); }
+
+// ---- the 60-second clock: from "Design my shop" to the first real payment ----
+function fmt(ms) { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
+function startClock(startedAt, stoppedAt) {
+  clearInterval(clockTimer);
+  $("clockPill").classList.remove("hidden");
+  const tick = () => { $("clock").textContent = (stoppedAt ? "Idea → paid in " : "") + fmt((stoppedAt || Date.now()) - startedAt); };
+  tick();
+  if (!stoppedAt) clockTimer = setInterval(tick, 250);
+  $("clockPill").querySelector(".dot").classList.toggle("pulse", !stoppedAt);
+}
+
+// ---- recent shops on this device ----
+function shops() { try { return JSON.parse(localStorage.getItem("sixty_shops") || "[]"); } catch { return []; } }
+function saveShop(s) { const all = shops().filter((x) => x.id !== s.id); all.unshift(s); localStorage.setItem("sixty_shops", JSON.stringify(all.slice(0, 8))); }
+function renderRecent() {
+  const all = shops();
+  $("recent").classList.toggle("hidden", !all.length);
+  $("recentList").innerHTML = all.map((s) => `<button class="chip" data-id="${esc(s.id)}">${esc(s.emoji || "🛍️")} ${esc(s.name)}</button>`).join("");
+}
+$("recentList").addEventListener("click", (e) => { const id = e.target.closest("[data-id]")?.dataset.id; if (id) location.hash = "shop=" + id; });
+
+$("examples").addEventListener("click", (e) => { if (e.target.classList.contains("chip")) { $("desc").value = e.target.textContent; $("desc").focus(); } });
+$("code").addEventListener("change", () => localStorage.setItem("sixty_maker_code", $("code").value.trim()));
+
+// ---- step 1 -> 2: Claude designs the shop ----
+$("designBtn").addEventListener("click", async () => {
+  err("err1");
+  if ($("code").value.trim()) localStorage.setItem("sixty_maker_code", $("code").value.trim());
+  const description = $("desc").value.trim();
+  if (description.length < 8) return err("err1", new Error("Describe the business in a sentence."));
+  sessionStorage.setItem("sixty_started", String(Date.now()));
+  startClock(Date.now());
+  busy("designBtn", "designWait", true);
+  try {
+    const r = await call("/api/generate", { description });
+    draft = r.shop; currency = r.currency; renderDraft(); show("step2");
+  } catch (e) { err("err1", e); $("clockPill").classList.add("hidden"); clearInterval(clockTimer); }
+  finally { busy("designBtn", "designWait", false); }
+});
+
+function headHtml(s) {
+  return `<div class="emoji">${esc(s.emoji)}</div><h2>${esc(s.shop_name || s.name)}</h2><p>${esc(s.tagline)}</p>`;
+}
+function renderDraft() {
+  $("pvHead").style.setProperty("--accent", draft.accent);
+  $("pvHead").innerHTML = headHtml(draft);
+  $("pvAudience").textContent = "For: " + draft.audience;
+  $("pvTip").textContent = draft.launch_tip;
+  $("pvOffers").innerHTML = draft.offers.map((o, i) => `
+    <div class="offer">
+      <h3>${esc(o.name)}</h3>
+      <div class="muted">${esc(o.pitch)}</div>
+      <div class="priceedit"><span>${esc(currency.toUpperCase())}</span><input type="number" min="1" step="1" data-i="${i}" value="${esc(o.price)}" aria-label="Price for ${esc(o.name)}"><span class="muted">${o.billing === "monthly" ? "/ month" : "one-time"}</span></div>
+      <div class="why"><b>Why:</b> ${esc(o.why)}</div>
+    </div>`).join("");
+}
+$("pvOffers").addEventListener("input", (e) => { const i = e.target.dataset.i; if (i !== undefined) draft.offers[i].price = Number(e.target.value); });
+$("againBtn").addEventListener("click", () => { clearInterval(clockTimer); $("clockPill").classList.add("hidden"); show("step1"); });
+
+// ---- step 2 -> 3: create real Stripe products ----
+$("launchBtn").addEventListener("click", async () => {
+  err("err2"); busy("launchBtn", "launchWait", true);
+  try {
+    const { id } = await call("/api/launch", { shop: draft });
+    const started = Number(sessionStorage.getItem("sixty_started")) || Date.now();
+    localStorage.setItem("sixty_clock_" + id, JSON.stringify({ started }));
+    saveShop({ id, name: draft.shop_name, emoji: draft.emoji });
+    location.hash = "shop=" + id;
+  } catch (e) { err("err2", e); }
+  finally { busy("launchBtn", "launchWait", false); }
+});
+
+// ---- step 3: live board ----
+function shopUrl(id) { return new URL(`shop.html?s=${id}`, location.href).href; }
+async function openShop(id) {
+  shopId = id; seen = new Set(); lastCount = -1;
+  $("qr").innerHTML = QR.svg(shopUrl(id), 6);
+  $("shopLink").href = shopUrl(id);
+  $("coachOut").classList.add("hidden"); err("err3");
+  show("step3");
+  const clock = JSON.parse(localStorage.getItem("sixty_clock_" + id) || "null");
+  if (clock) startClock(clock.started, clock.paid); else { $("clockPill").classList.add("hidden"); clearInterval(clockTimer); }
+  await poll();
+  clearInterval(pollTimer); pollTimer = setInterval(poll, 3000);
+}
+async function poll() {
+  if (!shopId) return;
+  try {
+    const b = await call("/api/board/" + shopId);
+    const s = b.shop; currency = s.currency;
+    $("liveName").textContent = `${s.emoji} ${s.name}`;
+    $("sRevenue").textContent = money(b.revenue, s.currency);
+    $("sOrders").textContent = b.count;
+    $("sMrr").textContent = money(b.mrr, s.currency);
+    const max = Math.max(1, ...b.by_offer.map((o) => o.sold));
+    $("byOffer").innerHTML = b.by_offer.map((o) => `
+      <div><div class="row" style="justify-content:space-between"><span>${esc(o.name)} ${o.ai_added ? '<span class="pill" style="padding:2px 7px">added by coach</span>' : ""}</span><span class="muted tiny">${money(o.price, s.currency)}${o.billing === "monthly" ? "/mo" : ""} · ${o.sold} sold</span></div>
+      <div class="bar"><i style="width:${(o.sold / max) * 100}%"></i></div></div>`).join("");
+    if (b.orders.length) {
+      $("feed").innerHTML = b.orders.map((o) => {
+        const key = `${o.at}-${o.index}-${o.amount}`, isNew = lastCount >= 0 && !seen.has(key);
+        seen.add(key);
+        const t = new Date(o.at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        return `<li class="${isNew ? "new" : ""}"><span>💸 ${esc(o.offer)}${o.city ? ` <span class="muted tiny">· ${esc(o.city)}</span>` : ""}</span><span><b>${money(o.amount, s.currency)}</b> <span class="muted tiny">${t}</span></span></li>`;
+      }).join("");
+    }
+    if (lastCount >= 0 && b.count > lastCount) toast(`New payment: ${b.orders[0]?.offer || ""} 🎉`);
+    // stop the clock at the first payment
+    const clock = JSON.parse(localStorage.getItem("sixty_clock_" + shopId) || "null");
+    if (clock && !clock.paid && b.count > 0) {
+      const firstAt = Math.min(...b.orders.map((o) => o.at)) * 1000;
+      clock.paid = Math.max(firstAt, clock.started + 1000);
+      localStorage.setItem("sixty_clock_" + shopId, JSON.stringify(clock));
+      startClock(clock.started, clock.paid);
+    }
+    if (clock && clock.paid) $("firstSale").textContent = "First payment " + fmt(clock.paid - clock.started) + " after the idea";
+    lastCount = b.count;
+  } catch (e) { /* keep polling quietly; show only real errors once */ if (e.status === 404) err("err3", e); }
+}
+
+// ---- growth coach: reads real Stripe sales, proposes one new offer ----
+let advice = null;
+$("coachBtn").addEventListener("click", async () => {
+  err("err3"); busy("coachBtn", "coachWait", true); $("coachOut").classList.add("hidden");
+  try {
+    const r = await call("/api/coach", { id: shopId });
+    advice = r.advice;
+    const o = advice.new_offer;
+    $("coachOut").innerHTML = `
+      <div>${esc(advice.read)}</div>
+      <ol>${advice.moves.map((m) => `<li>${esc(m)}</li>`).join("")}</ol>
+      <div class="offer"><span class="badge">Claude suggests</span><h3>${esc(o.name)}</h3><div class="muted">${esc(o.pitch)}</div>
+      <div class="price">${money(o.price, currency)} <small>${o.billing === "monthly" ? "/ month" : "one-time"}</small></div>
+      <div class="why"><b>Why:</b> ${esc(o.why)}</div>
+      <button class="btn good small" id="addOfferBtn">Add to my shop</button></div>`;
+    $("coachOut").classList.remove("hidden");
+  } catch (e) { err("err3", e); }
+  finally { busy("coachBtn", "coachWait", false); }
+});
+$("coachOut").addEventListener("click", async (e) => {
+  if (e.target.id !== "addOfferBtn") return;
+  e.target.disabled = true; e.target.textContent = "Adding to Stripe…";
+  try { await call("/api/offer", { id: shopId, offer: advice.new_offer }); e.target.textContent = "Added ✓ live in the shop"; toast("New offer is live in the shop"); poll(); }
+  catch (er) { err("err3", er); e.target.disabled = false; e.target.textContent = "Add to my shop"; }
+});
+
+$("newBtn").addEventListener("click", () => { location.hash = ""; });
+
+function route() {
+  const m = location.hash.match(/shop=([a-z0-9]{6})/);
+  if (m) openShop(m[1]);
+  else { shopId = null; clearInterval(pollTimer); clearInterval(clockTimer); $("clockPill").classList.add("hidden"); renderRecent(); show("step1"); }
+}
+window.addEventListener("hashchange", route);
+if (localStorage.getItem("sixty_maker_code")) $("code").value = localStorage.getItem("sixty_maker_code");
+else $("codeRow").classList.remove("hidden");
+route();
+</script>
+</body>
+</html>
