@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sixty: describe a business, get paid in 60 seconds</title>
-<meta name="description" content="Describe a business in one line. Claude designs the offers and prices, Stripe takes the first payment, and an AI coach reads the real sales.">
+<meta name="description" content="Describe a business in one line. AI designs the offers and prices, Stripe takes the first payment, and an AI coach reads the real sales.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⏱️</text></svg>">
 <link rel="stylesheet" href="app.css">
 </head>
@@ -22,7 +22,7 @@
   <section id="step1">
     <div class="hero">
       <h1>Describe a business. Get paid in sixty seconds.</h1>
-      <p>Claude designs your offers and prices. Stripe takes the first payment. Then Claude reads your real sales and tells you what to sell next.</p>
+      <p><span class="ai">AI</span> designs your offers and prices. Stripe takes the first payment. Then <span class="ai">AI</span> reads your real sales and tells you what to sell next.</p>
     </div>
     <div class="card stack" style="margin-top:18px">
       <label class="big" for="desc">What do you sell, and where?</label>
@@ -39,7 +39,7 @@
       </div>
       <div class="row">
         <button class="btn brand" id="designBtn">Design my shop ✨</button>
-        <span id="designWait" class="thinking hidden"><span class="spinner"></span><span>Claude is designing offers and prices…</span></span>
+        <span id="designWait" class="thinking hidden"><span class="spinner"></span><span><span class="ai">AI</span> is designing offers and prices…</span></span>
       </div>
       <div id="err1" class="err hidden"></div>
     </div>
@@ -57,7 +57,7 @@
         <div class="offers" id="pvOffers"></div>
       </div>
       <div class="card stack">
-        <h3 style="margin:0">Claude's plan</h3>
+        <h3 style="margin:0"><span class="ai">AI</span>'s plan</h3>
         <p class="muted" id="pvAudience" style="margin:0"></p>
         <div><b>First 10 buyers:</b> <span id="pvTip"></span></div>
         <p class="tiny muted" style="margin:0">You stay in charge: change any price before launch. Launching creates real Stripe products and a checkout (test mode).</p>
@@ -97,9 +97,9 @@
           <div class="row">
             <h3 style="margin:0">Growth coach</h3>
             <span class="spacer"></span>
-            <button class="btn brand small" id="coachBtn">Ask Claude what to do next</button>
+            <button class="btn brand small" id="coachBtn">Ask <span class="ai">AI</span> what to do next</button>
           </div>
-          <span id="coachWait" class="thinking hidden"><span class="spinner"></span><span>Claude is reading your Stripe sales…</span></span>
+          <span id="coachWait" class="thinking hidden"><span class="spinner"></span><span><span class="ai">AI</span> is reading your Stripe sales…</span></span>
           <div id="coachOut" class="stack hidden"></div>
           <div id="err3" class="err hidden"></div>
         </div>
@@ -114,7 +114,7 @@
     </div>
   </section>
 
-  <footer>Built with Claude (designs offers, coaches from real sales) and Stripe (Products, Prices, Checkout, subscriptions). Stripe is the only database.</footer>
+  <footer>Built with Claude Code. Shop design and coaching by <span class="ai">AI</span>. Payments by Stripe (Products, Prices, Checkout, subscriptions). Stripe is the only database.</footer>
 </div>
 <div id="toast" class="toast hidden"></div>
 
@@ -264,7 +264,7 @@ $("coachBtn").addEventListener("click", async () => {
     $("coachOut").innerHTML = `
       <div>${esc(advice.read)}</div>
       <ol>${advice.moves.map((m) => `<li>${esc(m)}</li>`).join("")}</ol>
-      <div class="offer"><span class="badge">Claude suggests</span><h3>${esc(o.name)}</h3><div class="muted">${esc(o.pitch)}</div>
+      <div class="offer"><span class="badge"><span class="ai">AI</span> suggests</span><h3>${esc(o.name)}</h3><div class="muted">${esc(o.pitch)}</div>
       <div class="price">${money(o.price, currency)} <small>${o.billing === "monthly" ? "/ month" : "one-time"}</small></div>
       <div class="why"><b>Why:</b> ${esc(o.why)}</div>
       <button class="btn good small" id="addOfferBtn">Add to my shop</button></div>`;
@@ -290,6 +290,11 @@ window.addEventListener("hashchange", route);
 if (localStorage.getItem("sixty_maker_code")) $("code").value = localStorage.getItem("sixty_maker_code");
 else $("codeRow").classList.remove("hidden");
 route();
+// Name the AI that is really running (Claude or Gemini), so the screen never claims the wrong one.
+call("/api/health").then((h) => {
+  const name = (h.ai || "").replace(/ \(.*\)$/, "");
+  if (name && name !== "none") document.querySelectorAll(".ai").forEach((e) => (e.textContent = name));
+}).catch(() => {});
 </script>
 </body>
 </html>

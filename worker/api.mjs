@@ -131,6 +131,51 @@ async function callClaudeOnce(env, body) {
   });
 }
 
+// ---------- Gemini (free tier, Google AI Studio key) ----------
+const GEMINI_MODELS = ["gemini-3.1-flash-lite", "gemini-3-flash-preview", "gemini-3.5-flash"];
+function geminiSchema(x) { // Gemini's JSON-schema subset: drop keys it may not accept
+  if (Array.isArray(x)) return x.map(geminiSchema);
+  if (x && typeof x === "object") {
+    const o = {};
+    for (const [k, v] of Object.entries(x)) if (k !== "additionalProperties") o[k] = geminiSchema(v);
+    return o;
+  }
+  return x;
+}
+async function gemini(env, system, user, schema) {
+  const models = (env.GEMINI_MODELS ? env.GEMINI_MODELS.split(",") : GEMINI_MODELS).map((m) => m.trim()).filter(Boolean);
+  let last = "no model answered";
+  for (const model of models) {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: "user", parts: [{ text: user }] }],
+        generationConfig: { responseMimeType: "application/json", responseJsonSchema: geminiSchema(schema) },
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { last = `${model}: ${data?.error?.message || res.status}`; continue; } // quota or overload: try the next model
+    const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
+    try { return JSON.parse(text); } catch { last = `${model}: unreadable answer`; }
+  }
+  throw new HttpError(502, `Gemini: ${last}`);
+}
+
+function provider(env) {
+  if (env.GCP_SA_JSON) return "Claude (Vertex AI)";
+  if (env.ANTHROPIC_API_KEY) return "Claude";
+  if (env.GEMINI_API_KEY) return "Gemini";
+  return "none";
+}
+
+// One entry point: Claude when a Claude credential is set, otherwise free-tier Gemini.
+async function ai(env, system, user, schema, maxTokens) {
+  if (!env.GCP_SA_JSON && !env.ANTHROPIC_API_KEY && env.GEMINI_API_KEY) return gemini(env, system, user, schema);
+  return claude(env, system, user, schema, maxTokens);
+}
+
 async function claude(env, system, user, schema, maxTokens = 4000) {
   const body = {
     model: env.CLAUDE_MODEL || MODEL,
@@ -215,9 +260,9 @@ async function generate(req, env) {
     `(default India) and are in ${currency.toUpperCase()}. Use 'monthly' only where a subscription genuinely makes sense. ` +
     "Write plainly and warmly; no hype words, no claims you cannot know (no ratings, no 'award-winning'). " +
     "Never invent health, legal or financial guarantees.";
-  const shop = await claude(env, system, `Business: ${desc}\nStripe account country: ${country || "unknown"}`, SHOP_SCHEMA);
+  const shop = await ai(env, system, `Business: ${desc}\nStripe account country: ${country || "unknown"}`, SHOP_SCHEMA);
   shop.offers = (shop.offers || []).slice(0, 3);
-  return json({ shop, currency });
+  return json({ shop, currency, ai: provider(env) });
 }
 
 // ---------- Stripe: launch a shop ----------
@@ -399,9 +444,9 @@ async function coach(req, env) {
     "Read the numbers honestly (small samples are small: say so), then give 3 concrete next moves and design ONE new offer " +
     "that the data suggests (for example a bundle of the best seller, a cheaper trial, or a monthly plan). " +
     "The new offer must not duplicate an existing one. Never invent numbers that are not in the data.";
-  const advice = await claude(env, system, JSON.stringify(summary), COACH_SCHEMA, 3000);
+  const advice = await ai(env, system, JSON.stringify(summary), COACH_SCHEMA, 3000);
   advice.moves = (advice.moves || []).slice(0, 3);
-  return json({ advice, summary });
+  return json({ advice, summary, ai: provider(env) });
 }
 
 async function addOffer(req, env) {
@@ -425,7 +470,7 @@ export async function handle(req, env) {
   const p = url.pathname;
   try {
     let res;
-    if (p === "/api/health") res = json({ ok: true, claude_key: !!env.ANTHROPIC_API_KEY, vertex: !!env.GCP_SA_JSON, claude_model: env.CLAUDE_MODEL || MODEL, stripe_test_key: (env.STRIPE_SECRET_KEY || "").startsWith("sk_test_"), maker_code: !!env.MAKER_CODE });
+    if (p === "/api/health") res = json({ ok: true, ai: provider(env), gemini_key: !!env.GEMINI_API_KEY, claude_key: !!env.ANTHROPIC_API_KEY, vertex: !!env.GCP_SA_JSON, claude_model: env.CLAUDE_MODEL || MODEL, stripe_test_key: (env.STRIPE_SECRET_KEY || "").startsWith("sk_test_"), maker_code: !!env.MAKER_CODE });
     else if (p === "/api/generate" && req.method === "POST") res = await generate(req, env);
     else if (p === "/api/launch" && req.method === "POST") res = await launch(req, env);
     else if (p === "/api/checkout" && req.method === "POST") res = await checkout(req, env);

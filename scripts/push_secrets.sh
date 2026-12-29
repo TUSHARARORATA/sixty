@@ -14,6 +14,7 @@ put() {
 stripe_key=$(get STRIPE_SECRET_KEY)
 if [[ -n "$stripe_key" && "$stripe_key" != sk_test_* ]]; then echo "STOP: STRIPE_SECRET_KEY is not a test key (sk_test_...)"; exit 1; fi
 put ANTHROPIC_API_KEY "$(get ANTHROPIC_API_KEY)"
+put GEMINI_API_KEY "$(get GEMINI_API_KEY)"
 [[ -f gcp-key.json ]] && put GCP_SA_JSON "$(cat gcp-key.json)"
 [[ -n "$(get CLAUDE_MODEL)" ]] && put CLAUDE_MODEL "$(get CLAUDE_MODEL)"
 put STRIPE_SECRET_KEY "$stripe_key"
